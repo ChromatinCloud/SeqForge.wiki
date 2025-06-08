@@ -1,5 +1,6 @@
 This article describes the scientific rationale for spiking variants into sequencing data, the selection of BAMSurgeon as the underlying tool, and the syntax for using the basebuddy spike command.
-1. The Science: What Are Spike-In Variants?
+
+1. The Science: Why Spike-In Variants?
 
 In genomics, a "spike-in" is the process of computationally introducing known, artificial variants (SNPs and Indels) into an existing sequencing dataset (a BAM file) at a precise variant allele frequency (VAF). This technique creates a dataset with a perfect "ground truth," which is essential for developing, validating, and calibrating bioinformatics pipelines.
 
@@ -74,3 +75,79 @@ The command creates a new directory (e.g., spike_variants_YYYYMMDD_HHMMSS/). Ins
     BAM Index: The corresponding .bai index file.
     Log Files: Detailed logs from BAMSurgeon (addsnv.log, addindel.log) that record which specific reads were modified.
     Manifest File: A manifest.json file summarizing all inputs, outputs, and parameters for the run.
+
+Wiki Article: Mutational Signature Simulation with BaseBuddy
+
+This article introduces the concept of mutational signatures, explains the choice of SigProfilerSimulator as the simulation tool, and details the syntax for the basebuddy signature command.
+1. The Science: Understanding Mutational Signatures
+
+A mutational signature is a distinct pattern of mutations left in the genome by a specific mutagenic process. Throughout a cell's life, its DNA is damaged by various factors, including endogenous processes (e.g., DNA replication errors) and exogenous exposures (e.g., UV light, tobacco carcinogens). Each of these processes creates a unique "scar" on the genome.
+
+Signatures are defined by the type of mutation and its immediate sequence context. For the most common single base substitutions (SBS), this includes:
+
+    Substitution Type: There are six classes of substitution (C>A, C>G, C>T, T>A, T>C, T>G).
+    Sequence Context: The bases immediately 5′ and 3′ to the mutated base. This creates a 96-channel profile (6 substitution types × 4 possible 5' bases × 4 possible 3' bases).
+
+The Catalogue of Somatic Mutations in Cancer (COSMIC) has curated a reference set of signatures observed in human cancers. For example:
+
+    SBS1: A clock-like signature linked to the aging process (deamination of 5-methylcytosine).
+    SBS4: Strongly associated with DNA damage from tobacco smoke.
+    SBS7: A characteristic signature caused by damage from ultraviolet (UV) light.
+
+Why simulate these signatures? 🧬
+
+    Benchmark Analysis Tools: Researchers build complex algorithms to identify which mutational signatures are active in a tumor. Simulating a genome with a known combination of signatures (e.g., 70% SBS1 and 30% SBS7) is the only definitive way to test and validate these tools.
+    Study Mutagenesis: By simulating a signature's activity on a real genome, researchers can investigate how genomic features (like transcription or replication timing) influence where mutations occur.
+    Create Realistic In Silico Models: For cancer research, starting with a genome that carries clinically relevant mutational burdens provides a far more realistic model than using a pristine reference genome.
+
+2. The Tooling Selection: Why SigProfilerSimulator?
+
+BaseBuddy integrates SigProfilerSimulator, a component of the SigProfiler suite, which is widely regarded as the gold standard for mutational signature analysis.
+
+    Biologically Realistic Placement: SigProfilerSimulator does not just randomly place mutations. It accounts for the actual frequency of trinucleotide contexts in the provided reference genome, ensuring that the simulated mutations are introduced in a biologically plausible manner.
+    Canonical Signature Definitions: The tool is developed and maintained by a leading group in the field of signature analysis, ensuring it uses the most up-to-date and canonical COSMIC signature definitions.
+    Versatility: It can simulate single base substitutions (SBS), doublet base substitutions (DBS), and small insertions/deletions (ID) using either the established COSMIC signatures or custom-defined signature profiles.
+    Standard VCF Output: It generates a Variant Call Format (VCF) file, the universal standard for storing genetic variations. This output can be used directly as an input for variant annotation, analysis, or as a truth set for benchmarking a variant caller.
+
+3. The Syntax: Simulating Signatures in BaseBuddy
+
+The basebuddy signature command provides a clean interface to generate a VCF file containing mutations that collectively match a chosen mutational signature.
+
+Core Command Structure:
+Bash
+
+basebuddy signature [REFERENCE] [OPTIONS]
+
+    REFERENCE: (Required) The reference genome to use as a basis for simulation. This can be a standard name recognized by the tool (e.g., GRCh38, GRCh37) or a path to a custom FASTA file.
+
+Key Options and Usage:
+
+    --sig-type: (Required) The type of signature to simulate. Must be SBS, DBS, or ID.
+        Example: --sig-type SBS
+    --num-mutations / -n: (Required) The total number of mutations to generate.
+        Example: --num-mutations 5000
+    --outdir / -o: The directory where output files will be saved.
+        Example: --outdir ./sbs4_simulation
+    --sample-id: A name for the simulated sample, which is used in the output VCF and file names.
+        Example: --sample-id Smoker_Lung_Tumor
+    --sig-profile: The specific signature(s) to use, referencing the COSMIC database (e.g., SBS4). If not provided, a random mixture of all known signatures for the chosen type is simulated.
+        Example: --sig-profile SBS4
+
+Practical Example:
+
+Let's simulate a VCF for a sample named "Patient_UV_Exposure" containing 1,500 mutations consistent with the UV light signature (SBS7) on the GRCh38 human genome.
+Bash
+
+basebuddy signature GRCh38 \
+    --sig-type SBS \
+    --num-mutations 1500 \
+    --sig-profile SBS7 \
+    --sample-id Patient_UV_Exposure \
+    --outdir ./uv_sim_output
+
+Output:
+
+The command creates a directory structure within ./uv_sim_output/ (e.g., SBS/Patient_UV_Exposure/). This directory will contain:
+
+    VCF File: Patient_UV_Exposure_signatures.vcf. This is the main output, containing the genomic coordinates and details for the 1,500 simulated mutations.
+    Supporting Files: Plots and summary tables generated by SigProfilerSimulator that visualize the resulting mutational profile, confirming it matches the requested signature.
